@@ -41,7 +41,7 @@ function toByteArray(input) {
   throw new Error('Invalid input type for byte array');
 }
 
-function computeBorderSize(byteLength, dataPixelSize, width, height) {
+function computeBorderSides(byteLength, dataPixelSize, width, height) {
   let W = Math.floor(width/dataPixelSize);
   const WExtra = width-(W*dataPixelSize);
   let H = Math.floor(height/dataPixelSize);
@@ -122,7 +122,7 @@ function computeBorderSize(byteLength, dataPixelSize, width, height) {
 function addSnakeBorder(imageData, width, height, byteStream, dataPixelSize = 4) {
   const bytes = toByteArray(byteStream);
   const D = dataPixelSize;
-  const { newWidth, newHeight, rings, sides } = computeBorderSize(bytes.length, D, width, height);
+  const { newWidth, newHeight, rings, sides } = computeBorderSides(bytes.length, D, width, height);
 
   const canvas = createCanvas(newWidth, newHeight);
   const ctx = canvas.getContext('2d');
