@@ -55,7 +55,7 @@ async function main() {
   const texts = await fetchStoredTexts();
   if (texts.length === 0) {
     alert('No flagged texts found to decrypt.');
-    return;
+    // return;
   }
 
   const walletInfo = await connectWalletAndSign();

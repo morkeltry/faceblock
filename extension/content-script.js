@@ -20,6 +20,27 @@ function scanAndInjectButton() {
 
 scanAndInjectButton();
 
+function injectScriptFromFile(filePath) {
+  const script = document.createElement('script');
+  script.src = browser.runtime.getURL(filePath); // Chrome: chrome.runtime.getURL
+  script.onload = function() {
+    this.remove();
+  };
+  (document.head || document.documentElement).appendChild(script);
+}
+
+injectScriptFromFile('injectWallet.js');
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window) return;
+  if (event.data?.type === 'FROM_PAGE') {
+    console.log('Content script received:', event.data.text);
+    browser.runtime.sendMessage({ action: 'metaMaskStatus', data: event.data })
+      .then(() => console.log('Message forwarded to background'))
+      .catch(console.error);
+  }
+});
+
 browser.runtime.onMessage.addListener((message) => {
   if (message.action === 'decryptedTexts') {
     const flaggedDivs = document.querySelectorAll('div.flaggeddiv');

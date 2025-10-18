@@ -21,6 +21,16 @@ browser.browserAction.onClicked.addListener(() => {
 // Unified message listener
 browser.runtime.onMessage.addListener(async (message, sender) => {
   switch (message.action) {
+    case 'metaMaskStatus': {
+      console.log('Background received MetaMask status:', message.data);
+      if (sender.tab && sender.tab.id) {
+        browser.tabs.sendMessage(sender.tab.id, { action: 'backgroundAck', text: 'Status received in background' })
+          .then(() => console.log('Background sent acknowledgment to content script'))
+          .catch(console.error);
+      }
+      // return true keeps message channel open for async response)
+      return true;
+    }
     case 'storeTexts':
       // Store texts in browser storage for persistence
       await browser.storage.local.set({ faceblockedElements: message.texts });
