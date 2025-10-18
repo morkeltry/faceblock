@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Example Divs with Images and Flagged Classes</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+    div {
+      padding: 10px;
+      margin-bottom: 15px;
+      border: 1px solid #ccc;
+    }
+    .flaggeddiv {
+      background-color: #ffe6ff;
+      font-weight: bold;
+    }
+    img {
+      max-width: 300px;
+      display: block;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="flaggeddiv">
+    This is a flagged div with text content to highlight.
+  </div>
+
+  <div>
+    This is a normal div without the flagged class.
+  </div>
+
+  <div class="flaggeddiv">
+    Another flagged div, also containing an image:
+    <img src="https://via.placeholder.com/200x200" alt="Sample 200x200 image" />
+  </div>
+
+  <div>
+    A non-flagged div with a smaller image below:
+    <img src="https://via.placeholder.com/100x100" alt="Sample 100x100 image" />
+  </div>
+
+  <div class="flaggeddiv">
+    Flagged div with a large image:
+    <img src="https://via.placeholder.com/400x300" alt="Sample 400x300 image" />
+  </div>
+
+  <div>
+    Another normal div with text only.
+  </div>
+</body>
+</html>

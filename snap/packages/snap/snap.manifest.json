@@ -1,0 +1,28 @@
+{
+  "version": "0.1.0",
+  "description": "ENS pubkey - based face unblocker",
+  "proposedName": "deblock",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MetaMask/template-snap-monorepo.git"
+  },
+  "source": {
+    "shasum": "lmQVzViFtnXztwGVtvpgkFgcT37OFz09X6dPwWLj12Y=",
+    "location": {
+      "npm": {
+        "filePath": "dist/bundle.js",
+        "packageName": "snap",
+        "registry": "https://registry.npmjs.org/"
+      }
+    }
+  },
+  "initialPermissions": {
+    "snap_dialog": {},
+    "endowment:rpc": {
+      "dapps": true,
+      "snaps": false
+    }
+  },
+  "platformVersion": "9.3.0",
+  "manifestVersion": "0.1"
+}
