@@ -1,0 +1,31 @@
+body {
+  font-family: Arial, sans-serif;
+  background-color: #f5f5f5;
+  color: #333;
+  padding: 1em;
+  max-width: 600px;
+  margin: auto;
+}
+
+h2 {
+  color: #2a5d9f;
+  text-align: center;
+}
+
+input {
+  padding: 0.4em;
+  font-size: 1em;
+  margin-right: 0.5em;
+  width: 280px;
+}
+
+button {
+  font-size: 1em;
+  padding: 0.4em 0.8em;
+  cursor: pointer;
+}
+
+p {
+  margin-top: 1em;
+  font-size: 1.1em;
+}
