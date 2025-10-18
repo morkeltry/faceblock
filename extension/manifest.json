@@ -1,13 +1,41 @@
 {
-  "manifest_version": 3,
-  "name": "faceblock",
+  "manifest_version": 2,
+  "name": "Deblock Extension for Firefox",
   "version": "1.0",
-  "description": "Adds red border to large images and flagged divs.",
-  "permissions": ["activeTab"],
+  "description": "Scan pages for .flaggeddiv, prompt user to connect wallet and decrypt content",
+  "permissions": [
+    "tabs",
+    "storage",
+    "activeTab",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content-script.js"]
+      "js": ["content-script.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
     }
-  ]
+  ],
+  "browser_action": {
+    "default_icon": {
+    "32": "icons/balaclava_32.png",
+    "64": "icons/balaclava_64.png"
+  },
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/balaclava_16.png",
+    "32": "icons/balaclava_32.png",
+    "64": "icons/balaclava_64.png"
+  },
+  "applications": {
+    "gecko": {
+      "id": "deblock@example.com"
+    }
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "faceblock",
+  "version": "1.0",
+  "description": "Adds red border to large images and flagged divs.",
+  "permissions": ["activeTab"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-script.js"]
+    }
+  ]
+}

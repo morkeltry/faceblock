@@ -1,0 +1,20 @@
+.blockeddiv {
+  border: 2px solid red !important;
+}
+
+.deblockeddiv {
+  border: 2px solid green !important;
+}
+
+#deblock-btn {
+  position: fixed !important;
+  top: 10px !important;
+  right: 10px !important;
+  z-index: 9999 !important;
+  background-color: green !important;
+  color: white !important;
+  border: none !important;
+  padding: 8px 12px !important;
+  cursor: pointer !important;
+  border-radius: 5px !important;
+}
