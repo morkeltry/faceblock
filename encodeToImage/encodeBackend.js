@@ -1,20 +1,32 @@
 import fs from 'fs';
+import 'dotenv/config';
 import sharp from 'sharp';
+import crypto from 'node:crypto';
 import { createCanvas, ImageData } from '@napi-rs/canvas';
+import { generateEphemeralKeys, deriveSharedSecret, deriveSymmetricKey, encrypt, decrypt, logHex } from './encrypt-bls.js';
 
-const inputImage = 'input.jpeg';
+import { Buffer } from 'buffer';
+
+const recipientPublicKeyHex = process.env.RECIPIENT_PUBLIC_KEY;
+const recipientPublicKey = Uint8Array.from(Buffer.from(recipientPublicKeyHex, 'hex'));
+logHex('Recipient Public Key', recipientPublicKey);
+
+const inputImageA = ['imagePairs/','shawn','.jpg'];
+let inputImageB = inputImageA.map(x=>x);
+inputImageB[1] = inputImageB[1]+'cloaked';
+
+const doDiff = true;
+
 // const byteString = 'Hello, snake border!';
 const byteString = createSnakeByteString(1000)
 // const dataPixelSize = ;
 
-// Function to detect format and get normalized raw RGBA pixel data
+// Detect format and get normalized raw RGBA pixel data
 async function getNormalizedImageData(inputBuffer) {
   let image = sharp(inputBuffer);
 
-  // Read metadata to check alpha channel presence
+  // Check alpha channel exists for consistent 4 channels (RGBA)
   const metadata = await image.metadata();
-
-  // Ensure alpha channel exists for consistent 4 channels (RGBA)
   if (!metadata.hasAlpha) {
     image = image.ensureAlpha();
   }
@@ -29,7 +41,6 @@ async function getNormalizedImageData(inputBuffer) {
   };
 }
 
-
 function toByteArray(input) {
   if (typeof input === 'string') {
     return new TextEncoder().encode(input);
@@ -40,6 +51,9 @@ function toByteArray(input) {
   }
   throw new Error('Invalid input type for byte array');
 }
+
+// ________________________________________________________________________________
+// REENCODE IMAGE
 
 function computeBorderSides(byteLength, dataPixelSize, width, height) {
   let W = Math.floor(width/dataPixelSize);
@@ -113,16 +127,17 @@ function computeBorderSides(byteLength, dataPixelSize, width, height) {
     if (sides[1].length)
       newSides.push(sides[1].shift());  
   }
-  console.log(newSides);
-  
+  console.log(newSides);  
 
   return { newWidth, newHeight, rings: ring, sides:newSides };
 }
 
 function addSnakeBorder(imageData, width, height, byteStream, dataPixelSize = 4) {
   const bytes = toByteArray(byteStream);
+  logBytes('Bytes to encode', bytes);
+  const bits = bytesToBits(bytes);
   const D = dataPixelSize;
-  const { newWidth, newHeight, rings, sides } = computeBorderSides(bytes.length, D, width, height);
+  const { newWidth, newHeight, rings, sides } = computeBorderSides(bits.length, D, width, height);
 
   const canvas = createCanvas(newWidth, newHeight);
   const ctx = canvas.getContext('2d');
@@ -132,22 +147,15 @@ function addSnakeBorder(imageData, width, height, byteStream, dataPixelSize = 4)
   const originalImageData = new ImageData(new Uint8ClampedArray(imageData), width, height);
   ctx.putImageData(originalImageData, rings * D, rings * D);
 
-  // function setBlock(x, y, color) {
-  //   const startX = x * D;
-  //   const startY = y * D;
-  //   ctx.fillStyle = color === 0 ? 'black' : 'white';
-  //   ctx.fillRect(startX, startY, D, D);
-  // }
-
   let byteIndex = 0;
   let blocksdrawn = 0;
   // Starting coordinates for the first top side as (0,0)
-  // These will move according to your description of side offsets
+  // Traverses position step by step
   let currentX = (rings-1) * D;
   let currentY = (rings-1) * D;
 
   sides.forEach((sideLen, idx)=> {
-    let blocksToDraw = Math.min(sideLen, bytes.length - byteIndex); 
+    let blocksToDraw = Math.min(sideLen, bits.length - byteIndex); 
     if (blocksToDraw !== sideLen)
       console.log('side lengths mismatch :/');
 
@@ -157,7 +165,7 @@ function addSnakeBorder(imageData, width, height, byteStream, dataPixelSize = 4)
     const endDy = [D, 0, -D, -2*D][idx%4];
 
     while (blocksToDraw--) {
-      ctx.fillStyle = (bytes[byteIndex++] % 2) === 0 
+      ctx.fillStyle = (bits[byteIndex++] % 2) === 0 
         ? 'black' 
         : 'white';
       ctx.fillRect(currentX, currentY, D, D);
@@ -166,19 +174,11 @@ function addSnakeBorder(imageData, width, height, byteStream, dataPixelSize = 4)
       currentX += blocksToDraw ? dx : endDx;
       currentY += blocksToDraw ? dy : endDy;
     }
-  } )
-  // for (let i = 0; i < sides.length && byteIndex < bytes.length; i++) {
-      
-  //     for (let p = 0; p < blocksToDraw; p++) {
-  //       setBlock(currentX / D + p, currentY / D, bytes[byteIndex++] % 2);
-  //     }
-  // }
+  })
 
-  console.log({blocksdrawn, });
-  
+  console.log({blocksdrawn, });  
   return canvas;
 }
-
 
 function createSnakeByteString(n) {
   const pattern = 'bwbbwwbbbwwwbbbbwwww';
@@ -193,21 +193,119 @@ function createSnakeByteString(n) {
   return Uint8Array.from(output);
 }
 
-// ________________________________________________________________________________
+function bytesToBits(byteArray) {
+  const bits = new Uint8Array(byteArray.length * 8);
+  for (let i = 0; i < byteArray.length; i++) {
+    for (let bit = 0; bit < 8; bit++) {
+      // Extract bit starting from most significant bit (bit 7) down to bit 0
+      bits[i * 8 + bit] = (byteArray[i] >> (7 - bit)) & 1;
+    }
+  }
+  return bits;
+}
 
-// Adjusted main function to use getNormalizedImageData
+function logBytes(label, bytes) {
+  const hexString = Buffer.from(bytes).toString('hex');
+  console.log(`${label}: ${hexString}`);
+}
+
+export function hashBuffer(buffer, algorithm = 'sha256') {
+  return crypto.createHash(algorithm).update(buffer).digest('hex');
+}
+
+// ________________________________________________________________________________
+// DIFF IMAGE
+
+async function createDiffCanvas(bufferA, bufferB, similarityThreshold = 0.97) {
+  // Get normalized raw RGBA pixel data for both images
+  const imgA = await getNormalizedImageData(bufferA);
+  const imgB = await getNormalizedImageData(bufferB);
+
+  if (imgA.width !== imgB.width || imgA.height !== imgB.height)
+    throw new Error('Diff images must be of the same dimensions');
+
+  const { width, height } = imgA;
+  const diffData = new Uint8ClampedArray(width * height * 4);
+
+  // Helper to compute per-pixel similarity (RGBA)
+  function pixelSimilarity(i) {
+    let diff = 0;
+    for (let c = 0; c < 3; c++) { // only RGB channels
+      diff += Math.abs(imgA.data[i + c] - imgB.data[i + c]) / 255;
+    }
+    return 1 - diff / 3; // similarity normalized 0..1
+  }
+
+  // Build diff pixel data with transparency threshold
+  for (let i = 0; i < width * height * 4; i += 4) {
+    const sim = pixelSimilarity(i);
+    if (sim >= similarityThreshold) {
+      // Fully transparent pixel
+      diffData[i] = 0;
+      diffData[i + 1] = 0;
+      diffData[i + 2] = 0;
+      diffData[i + 3] = 0; // alpha 0 means transparent
+    } else {
+      // Show the difference color (absolute difference)
+      diffData[i] = Math.abs(imgA.data[i] - imgB.data[i]);
+      diffData[i + 1] = Math.abs(imgA.data[i + 1] - imgB.data[i + 1]);
+      diffData[i + 2] = Math.abs(imgA.data[i + 2] - imgB.data[i + 2]);
+      diffData[i + 3] = 255; // fully opaque
+    }
+  }
+
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  const diffImageData = new ImageData(diffData, width, height);
+  ctx.putImageData(diffImageData, 0, 0);
+
+  return canvas;
+}
+
+
+
+
+// ________________________________________________________________________________
+// RUN IT!
+
 async function main() {
   try {
-    // Read image file as buffer
-    const inputBuffer = fs.readFileSync(inputImage);
-
-    // Get normalized raw RGBA data
-    const { data, width, height } = await getNormalizedImageData(inputBuffer);
+    const inputBufferA = fs.readFileSync(inputImageA.join(''));
+    const inputBufferB = fs.readFileSync(inputImageB.join(''));
+    // Get normalized raw RGBA data from original
+    const { data, width, height } = await getNormalizedImageData(inputBufferA);
+    const checkBSize =  await getNormalizedImageData(inputBufferB);
+    if (checkBSize.height !=height  || checkBSize.height != height)
+      throw new Error ('image sizes must be exactly the same');
 
     console.log(`Width: ${width}, Height: ${height}, Data length: ${data.length} `);
 
+    const diffCanvas = await createDiffCanvas(inputBufferA, inputBufferB);
+    const diffBuffer = await diffCanvas.encode('webp');
+    await saveCanvasAsWebP(diffCanvas, 'diff_output.webp');
+
+
+    // Generate ephemeral AES-GCM-IV keys
+    const { ephemeralPrivateKey, ephemeralPublicKey } = await generateEphemeralKeys();
+
+    // Derive shared secret & symmetric key
+    const sharedSecret = await deriveSharedSecret(ephemeralPrivateKey, recipientPublicKey);
+    const symmetricKey = deriveSymmetricKey(sharedSecret);
+
+    const encryptedDiff = encrypt(symmetricKey, diffBuffer);
+    const combinedPayload = Buffer.concat([Buffer.from(ephemeralPublicKey), encryptedDiff]);
+
     // Apply snake border
-    const encodedCanvas = addSnakeBorder(data, width, height, byteString, 4);
+    const encodedCanvas = addSnakeBorder(data, width, height, combinedPayload, 4);
+
+    // logging
+    const ctx = encodedCanvas.getContext('2d');
+    const imageData = ctx.getImageData(0, 0, encodedCanvas.width, encodedCanvas.height);
+    const pixelBuffer = imageData.data;  // Uint8ClampedArray of raw pixels
+    const hashAfter = hashBuffer(pixelBuffer);  // Use pixelBuffer here
+    console.log('SHA-256 hash of raw pixels after reading:', hashAfter);
+
+
 
     await saveCanvasAsWebP(encodedCanvas, 'output.webp');
   } catch (err) {
@@ -215,7 +313,7 @@ async function main() {
   }
 }
 
-async function saveCanvasAsWebP(canvas, path) {
+export async function saveCanvasAsWebP(canvas, path) {
   const buffer = canvas.toBuffer('image/webp');
   fs.writeFileSync(path, buffer);
   console.log(`Saved image as ${path}`);

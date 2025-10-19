@@ -1,6 +1,18 @@
 import fs from 'fs';
+import 'dotenv/config';
 import sharp from 'sharp';
+import crypto from 'node:crypto';
+import * as bls from '@noble/bls12-381'; 
+import { Canvas, ImageData } from '@napi-rs/canvas';
+import { saveCanvasAsWebP } from './encodeBackend.js'
+import { deriveSharedSecret, deriveSymmetricKey, decrypt, logHex } from './encrypt-bls.js';
 
+const recipientPublicKeyHex = process.env.RECIPIENT_PUBLIC_KEY;
+const recipientPublicKey = Uint8Array.from(Buffer.from(recipientPublicKeyHex, 'hex'));
+const recipientPrivateKeyHex = process.env.RECIPIENT_PRIVATE_KEY;
+const recipientPrivateKey = Uint8Array.from(Buffer.from(recipientPrivateKeyHex, 'hex'));
+logHex('Recipient Private Key', recipientPrivateKey);
+logHex('Expected Recipient Public Key', recipientPublicKey);
 
 const imagePath = 'output.webp';
 const bitLength = 1000;
@@ -96,11 +108,14 @@ async function decodeSnakeBorder(imagePath, bitLength, dataPixelSize) {
     .raw()
     .toBuffer({ resolveWithObject: true });
   const { width, height } = info;
+  
+  const pixelDataHash = hashBuffer(data, 'sha256');
+  console.log('SHA-256 hash of raw pixel data:', pixelDataHash);
 
   // Get sides and rings from computeBorderSides
   const { rings, sides } = computeBorderSides(bitLength, D);
 
-  const bytes = new Uint8Array(bitLength);
+  const bits = new Uint8Array(bitLength);
   let byteIndex = 0;
 
   // Starting coordinates for first top side as per encoding logic (offset for rings)
@@ -129,7 +144,7 @@ async function decodeSnakeBorder(imagePath, bitLength, dataPixelSize) {
 
     for (let p = 0; p < blocksToRead; p++) {
       // Read bit at current position
-      bytes[byteIndex++] = getBit(currentX, currentY);
+      bits[byteIndex++] = getBit(currentX, currentY);
       // Move cursor or finish side
       if (p < blocksToRead - 1) {
         currentX += dx[idx % 4];
@@ -141,13 +156,74 @@ async function decodeSnakeBorder(imagePath, bitLength, dataPixelSize) {
     }
   }
 
+  const bytes = bitsToBytes(bits);
   return bytes;
 }
 
+function bitsToBytes(bits) {
+  const bytes = new Uint8Array(Math.ceil(bits.length / 8));
+  for (let i = 0; i < bits.length; i++) {
+    const byteIndex = Math.floor(i / 8);
+    bytes[byteIndex] <<= 1;
+    bytes[byteIndex] |= bits[i] & 1;
+  }
+  return Buffer.from(bytes);
+}
+
+function logBytes(label, bytes) {
+  const hexString = Buffer.from(bytes).toString('hex');
+  console.log(`${label}: ${hexString}`);
+}
+
+export function hashBuffer(buffer, algorithm = 'sha256') {
+  return crypto.createHash(algorithm).update(buffer).digest('hex');
+}
+
+// _________________________________________________________________________
+// CANVAS OPERATIONS
+
+
+
+
+// _________________________________________________________________________
+// CRYPTO
+
+async function decryptDiff(combinedPayload, recipientPrivateKey) {
+  // Extract ephemeral public key (48 bytes)
+  const ephemeralPublicKey = combinedPayload.slice(0, 48);
+  // Extract the encrypted diff (rest)
+  const encryptedDiff = combinedPayload.slice(48);
+
+  logHex('Ephemeral Public Key', ephemeralPublicKey);
+  logHex('Encrypted Diff', encryptedDiff);
+
+  // Derive shared secret using imported function
+  const sharedSecret = await deriveSharedSecret(recipientPrivateKey, ephemeralPublicKey);
+  logHex('Shared Secret (raw)', sharedSecret);
+
+  // Derive symmetric key using imported function
+  const symmetricKey = deriveSymmetricKey(sharedSecret);
+  logHex('Derived Symmetric Key (SHA-256)', symmetricKey);
+
+  // Decrypt AES-GCM encrypted diff using imported decrypt function
+  const decryptedDiff = decrypt(symmetricKey, encryptedDiff);
+  logHex('Decrypted Diff', decryptedDiff);
+
+  return decryptedDiff;
+}
+// _________________________________________________________________________
+// RUN IT!!
+
 async function main() {
   const decodedBytes = await decodeSnakeBorder(imagePath, bitLength, dataPixelSize);
-  console.log('Decoded bytes:', decodedBytes.map(b=>b.toString()).join(''));
+  logBytes('Decoded bytes', decodedBytes);
   console.log('Decoded text:', new TextDecoder().decode(decodedBytes));
+
+  const diffBuffer = await decryptDiff(decodedBytes, recipientPrivateKey);
+  
+  const canvas = new Canvas(width, height);
+  const ctx = canvas.getContext('2d');
+  await saveCanvasAsWebP(diffBuffer, 'decrypted_diff.webp');
 }
 
 main().catch(console.error);
